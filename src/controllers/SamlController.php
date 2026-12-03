@@ -1,47 +1,49 @@
-<?php namespace KnightSwarm\LaravelSaml\Controllers;
+<?php
 
+namespace KnightSwarm\LaravelSaml\Controllers;
+
+use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Input;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\Support\Facades\Response;
 use Illuminate\Support\Facades\Session;
 use KnightSwarm\LaravelSaml\Account;
 
-class SamlController extends Controller {
-
-    private $account;
+class SamlController extends Controller
+{
+    private Account $account;
 
     public function __construct(Account $act)
     {
         $this->account = $act;
     }
 
-    public function login()
+    public function login(Request $request)
     {
-        if (Input::has('url')) {
-            $url = Input::get('url');
-            if (!preg_match("~^(//|[^/]+:)~", $url)) {
+        if ($request->has('url')) {
+            $url = $request->input('url');
+            if (is_string($url) && ! preg_match('~^(//|[^/]+:)~', $url)) {
                 Session::flash('url.intended', $url);
             }
         }
 
-        if (!$this->account->samlLogged()) {
+        if (! $this->account->samlLogged()) {
             Auth::logout();
             $this->account->samlLogin();
         }
 
         if ($this->account->samlLogged()) {
             $id = $this->account->getSamlUniqueIdentifier();
-            if (!$this->account->IdExists($id)) {
+            if (! $this->account->IdExists($id)) {
                 if (Config::get('laravel-saml.can_create', true)) {
                     $this->account->createUser();
                 } else {
-                    return Response::make(Config::get('laravel-saml.can_create_error'), 400);
+                    return Response::make((string) Config::get('laravel-saml.can_create_error'), 400);
                 }
             } else {
-                if (!$this->account->laravelLogged()) {
+                if (! $this->account->laravelLogged()) {
                     $this->account->laravelLogin($id);
                 }
             }
@@ -49,15 +51,22 @@ class SamlController extends Controller {
 
         if ($this->account->samlLogged() && $this->account->laravelLogged()) {
             $intended = Session::get('url.intended');
-            $intended = str_replace(Config::get('app.url'), '', $intended);
+            $appUrl = (string) Config::get('app.url', '');
+            $intended = str_replace($appUrl, '', (string) $intended);
             Session::flash('url.intended', $intended);
+
             return Redirect::intended('/');
         }
+
+        return Redirect::to('/');
     }
 
     public function logout()
     {
         $auth_cookie = $this->account->logout();
-        return Redirect::to(Config::get('laravel-saml.logout_target', 'http://'.$_SERVER['SERVER_NAME']))->withCookie($auth_cookie);
+        $serverName = $_SERVER['SERVER_NAME'] ?? 'localhost';
+        $target = Config::get('laravel-saml.logout_target', 'http://' . $serverName);
+
+        return Redirect::to((string) $target)->withCookie($auth_cookie);
     }
 }

@@ -1,59 +1,62 @@
-<?php namespace KnightSwarm\LaravelSaml;
+<?php
+
+namespace KnightSwarm\LaravelSaml;
 
 use Illuminate\Support\ServiceProvider;
+use KnightSwarm\LaravelSaml\Saml\SamlBoot;
 
-class LaravelSamlServiceProvider extends ServiceProvider {
-
-	/**
-	 * Indicates if loading of the provider is deferred.
-	 *
-	 * @var bool
-	 */
-	protected $defer = false;
-
-
+class LaravelSamlServiceProvider extends ServiceProvider
+{
+    /**
+     * Indicates if loading of the provider is deferred.
+     */
+    protected bool $defer = false;
 
     /**
      * Bootstrap the application events.
-     *
-     * @return void
      */
-    public function boot()
+    public function boot(): void
     {
-        $this->package('knight-swarm/laravel-saml');
-        include __DIR__.'/../../routes.php';
+        $configPath = dirname(__DIR__, 2) . '/config/saml.php';
+        $routesPath = dirname(__DIR__, 2) . '/routes.php';
+
+        if (file_exists($configPath)) {
+            $this->mergeConfigFrom($configPath, 'laravel-saml');
+            $this->publishes([
+                $configPath => config_path('laravel-saml.php'),
+            ], 'config');
+        }
+
+        if (file_exists($routesPath)) {
+            include $routesPath;
+        }
     }
 
-
-
     /**
-	 * Register the service provider.
-	 *
-	 * @return void
-	 */
-	public function register()
-	{
-        $this->app->bind('SamlSpResolver', function($app) {
+     * Register the service provider.
+     */
+    public function register(): void
+    {
+        $this->app->bind('SamlSpResolver', function ($app) {
             return new SamlSpResolver($app);
         });
 
-        $this->app->bind('Saml', function()
-        {
-            $sp_resolver = $this->app->make('SamlSpResolver');
-            $samlboot = new Saml\SamlBoot($sp_resolver->getSPName());
-            return $samlboot->getSimpleSaml();
+        $this->app->bind('Saml', function ($app) {
+            /** @var SamlSpResolver $spResolver */
+            $spResolver = $app->make('SamlSpResolver');
+            $samlBoot = new SamlBoot($spResolver->getSPName());
+
+            return $samlBoot->getSimpleSaml();
         });
     }
 
-
-	/**
-	 * Get the services provided by the provider.
-	 *
-	 * @return array
-	 */
-	public function provides()
-	{
-		return array();
-	}
-
+    /**
+     * Get the services provided by the provider.
+     *
+     * @return array<int, string>
+     */
+    public function provides(): array
+    {
+        return [];
+    }
 }

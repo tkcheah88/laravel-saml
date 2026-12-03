@@ -1,4 +1,6 @@
-<?php namespace KnightSwarm\LaravelSaml;
+<?php
+
+namespace KnightSwarm\LaravelSaml;
 
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
@@ -6,74 +8,91 @@ use Illuminate\Support\Facades\Cookie;
 
 class Account
 {
-    protected function getUserIdProperty()
+    protected function getUserIdProperty(): string
     {
-        return Config::get("laravel-saml.internal_id_property", "email");
+        return (string) Config::get('laravel-saml.internal_id_property', 'email');
     }
 
-    protected function getSamlIdProperty()
+    protected function getSamlIdProperty(): string
     {
-        return Config::get("laravel-saml.saml_id_property", "email");
+        return (string) Config::get('laravel-saml.saml_id_property', 'email');
     }
 
-    protected function getUserModel()
+    protected function getUserModel(): string
     {
-        return Config::get("saml.sp_user_model_class") ?:
-            Config::get("laravel-saml.sp_user_model_class") ?:
-            Config::get("auth.providers.users.model") ?:
-            "\App\User";
+        $model = Config::get('saml.sp_user_model_class')
+            ?: Config::get('laravel-saml.sp_user_model_class')
+            ?: Config::get('auth.providers.users.model')
+            ?: \App\User::class;
+
+        return ltrim((string) $model, '\\');
     }
 
     /**
      * Check if the id exists in the specified user property.
      * If no property is defined default to 'email'.
      */
-    public function IdExists($id)
+    public function IdExists(mixed $id): bool
     {
         $property = $this->getUserIdProperty();
-        $user = $this->getUserModel()::where($property, "=", $id)->count();
-        return $user === 0 ? false : true;
+        $userModel = $this->getUserModel();
+        $count = $userModel::where($property, '=', $id)->count();
+
+        return $count > 0;
     }
 
-    public function samlLogged()
+    public function samlLogged(): bool
     {
-        return \Saml::isAuthenticated();
+        return (bool) \Saml::isAuthenticated();
     }
 
-    public function samlLogin()
+    public function samlLogin(): void
     {
         \Saml::requireAuth();
     }
 
-    public function laravelLogin($id)
+    public function laravelLogin(mixed $id): void
     {
-        if ($this->IdExists($id)) {
-            $property = $this->getUserIdProperty();
-            $userid = (int) $this->getUserModel()
-                ::where($property, "=", $id)
-                ->take(1)
-                ->get()[0]->id;
-            Auth::login($this->getUserModel()::find($userid));
+        $property = $this->getUserIdProperty();
+        $userModel = $this->getUserModel();
+        $user = $userModel::where($property, '=', $id)->first();
+
+        if ($user) {
+            Auth::login($user);
         }
     }
 
-    public function getSamlAttribute($attribute)
+    public function getSamlAttribute(string $attribute): mixed
     {
         $data = \Saml::getAttributes();
-        return $data[$attribute][0];
+
+        if (! is_array($data) || ! array_key_exists($attribute, $data)) {
+            return null;
+        }
+
+        $values = $data[$attribute];
+
+        if (is_array($values)) {
+            return $values[0] ?? null;
+        }
+
+        return $values;
     }
 
-    public function getSamlUniqueIdentifier()
+    public function getSamlUniqueIdentifier(): mixed
     {
         return $this->getSamlAttribute($this->getSamlIdProperty());
     }
 
-    public function getSamlName()
+    public function getSamlName(): string
     {
-        return $data["SAML_FIRST_NAME"][0] . " " . $data["SAML_LAST_NAME"][0];
+        $firstName = (string) ($this->getSamlAttribute('SAML_FIRST_NAME') ?? '');
+        $lastName = (string) ($this->getSamlAttribute('SAML_LAST_NAME') ?? '');
+
+        return trim($firstName . ' ' . $lastName);
     }
 
-    public function laravelLogged()
+    public function laravelLogged(): bool
     {
         return Auth::check();
     }
@@ -82,27 +101,41 @@ class Account
      * If mapping between saml attributes and object attributes are defined
      * then fill user object with mapped values.
      */
-    protected function fillUserDetails($user)
+    protected function fillUserDetails(object $user): void
     {
-        $mappings = Config::get("laravel-saml.object_mappings", []);
+        $mappings = Config::get('laravel-saml.object_mappings', []);
+
+        if (! is_array($mappings)) {
+            return;
+        }
+
         foreach ($mappings as $key => $mapping) {
-            $user->{$key} = $this->getSamlAttribute($mapping);
+            if (is_string($key) && is_string($mapping)) {
+                $user->{$key} = $this->getSamlAttribute($mapping);
+            }
         }
     }
 
-    public function createUser()
+    public function createUser(): object
     {
-        $user = new $this->getUserModel();
-        $user->{$this->getUserIdProperty()} = $this->getSamlUniqueIdentifier();
+        $userModel = $this->getUserModel();
+        $idProperty = $this->getUserIdProperty();
+        $uniqueId = $this->getSamlUniqueIdentifier();
+
+        $user = new $userModel();
+        $user->{$idProperty} = $uniqueId;
         $this->fillUserDetails($user);
         $user->save();
-        $this->laravelLogin($user->{$this->getUserIdProperty()});
+
+        $this->laravelLogin($uniqueId);
+
+        return $user;
     }
 
     public function logout()
     {
         Auth::logout();
-        $auth_cookie = Cookie::forget("SimpleSAMLAuthToken");
-        return $auth_cookie;
+
+        return Cookie::forget('SimpleSAMLAuthToken');
     }
 }

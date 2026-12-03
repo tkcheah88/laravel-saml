@@ -1,6 +1,6 @@
 {
     "name": "knight-swarm/laravel-saml",
-    "description": "saml auth provider for laravel 5.*",
+    "description": "SAML auth provider for Laravel (PHP 8.x)",
     "keywords": [
         "saml",
         "laravel",
@@ -27,28 +27,31 @@
         }
     ],
     "require": {
-        "php": ">=5.3.0",
-        "illuminate/support": "~5.0"
+        "php": "^8.2",
+        "illuminate/support": "^10.0|^11.0|^12.0|^13.0"
     },
     "require-dev": {
-        "illuminate/support": "~5.0",
-        "illuminate/auth": "~5.0",
-        "illuminate/config": "~5.0",
-        "illuminate/cookie": "~5.0"
+        "illuminate/auth": "^10.0|^11.0|^12.0|^13.0",
+        "illuminate/config": "^10.0|^11.0|^12.0|^13.0",
+        "illuminate/cookie": "^10.0|^11.0|^12.0|^13.0"
     },
     "autoload": {
-        "classmap": [
-            "src/controllers"
-        ],
-        "psr-0": {
-            "KnightSwarm\\LaravelSaml": "src/"
+        "psr-4": {
+            "KnightSwarm\\LaravelSaml\\": "src/KnightSwarm/LaravelSaml/",
+            "KnightSwarm\\LaravelSaml\\Controllers\\": "src/controllers/"
         }
     },
-    "minimum-stability": "stable",
+    "extra": {
+        "laravel": {
+            "providers": [
+                "KnightSwarm\\LaravelSaml\\LaravelSamlServiceProvider"
+            ],
+            "aliases": {
+                "Saml": "KnightSwarm\\LaravelSaml\\Facades\\Saml"
+            }
+        }
+    },
     "config": {
-        "platform": {
-            "php": "7.1.33"
-        },
         "audit": {
             "abandoned": "ignore"
         },

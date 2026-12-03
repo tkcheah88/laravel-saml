@@ -1,11 +1,18 @@
-<?php namespace KnightSwarm\LaravelSaml;
+<?php
 
-class SamlSpResolver {
-  public function __construct($app) {
-    $this->app = $app;
-  }
+namespace KnightSwarm\LaravelSaml;
 
-  public function getSPName() {
-    return $this->app->config->get('laravel-saml::saml.sp_name', 'default-sp');
-  }
+class SamlSpResolver
+{
+    private mixed $app;
+
+    public function __construct(mixed $app)
+    {
+        $this->app = $app;
+    }
+
+    public function getSPName(): string
+    {
+        return (string) $this->app->config->get('laravel-saml.sp_name', 'default-sp');
+    }
 }
